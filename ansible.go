@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -219,4 +220,56 @@ func AnsibleVersion(ctx context.Context, root string) string {
 	}
 	l, _, _ := strings.Cut(string(out), "\n")
 	return strings.TrimSpace(l)
+}
+
+// TagInfo is a tag of a playbook and how many of its listed tasks have it (0: only on a play whose tasks are not
+// listed, e.g. dynamic includes).
+type TagInfo struct {
+	Name  string
+	Tasks int
+}
+
+var tagsRe = regexp.MustCompile(`TAGS: \[([^\]]*)\]`)
+
+// parseListTasks reads `ansible-playbook --list-tasks`: the tags of every task line (they include the tags inherited
+// from the play) and of the plays.
+func parseListTasks(out string) []TagInfo {
+	count := map[string]int{}
+	for _, l := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(l)
+		m := tagsRe.FindStringSubmatch(t)
+		if m == nil {
+			continue
+		}
+		isPlay := strings.HasPrefix(t, "play #") || strings.HasPrefix(t, "TASK TAGS:")
+		for _, tag := range strings.Split(m[1], ",") {
+			tag = strings.TrimSpace(tag)
+			if tag == "" {
+				continue
+			}
+			if isPlay {
+				count[tag] += 0
+			} else {
+				count[tag]++
+			}
+		}
+	}
+	var tags []TagInfo
+	for n, c := range count {
+		tags = append(tags, TagInfo{n, c})
+	}
+	sort.Slice(tags, func(i, j int) bool { return naturalLess(tags[i].Name, tags[j].Name) })
+	return tags
+}
+
+// ListTags runs `ansible-playbook --list-tasks` (local: it reads the playbook and the inventory, connects nowhere).
+func ListTags(ctx context.Context, root, inv, playbook string) ([]TagInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	args := Target{Playbook: playbook, Inventory: inv}.PlaybookArgs("--list-tasks")
+	out, err := cmdOutput(ctx, "ansible", root, ansibleEnv(false), "ansible-playbook", args...)
+	if err != nil {
+		return nil, err
+	}
+	return parseListTasks(string(out)), nil
 }

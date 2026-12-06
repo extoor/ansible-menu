@@ -31,7 +31,7 @@ const (
 // mainLayout returns the main screen sizes: list width, details height, body height.
 func (m model) mainLayout() (leftW, detailH, bodyH int) {
 	bodyH = m.height - 2
-	// defaults: list ~29% of the width, details ~55% of the body height (user can drag / < > { })
+	// defaults: list ~29% of the width, details ~40% of the body height (the run form opens below it) (user can drag / < > { })
 	leftW = m.leftW
 	if leftW == 0 {
 		leftW = max(40, m.width*29/100)
@@ -39,7 +39,7 @@ func (m model) mainLayout() (leftW, detailH, bodyH int) {
 	leftW = clamp(leftW, minPanelW, m.width-minPanelW)
 	detailH = m.detailH
 	if detailH == 0 {
-		detailH = max(12, bodyH*55/100)
+		detailH = max(10, bodyH*40/100)
 	}
 	detailH = clamp(detailH, minPanelH, bodyH-minPanelH)
 	return

@@ -92,12 +92,13 @@ func TestViews(t *testing.T) {
 	}
 	checkView(t, "form", m)
 
-	// enter on the mode goes to the hosts, enter there opens the host list with the current limit ticked
-	m = send(m, "enter")
-	if m.form.field != fLimit || m.screen != screenForm {
-		t.Fatalf("enter on mode: field %d screen %d", m.form.field, m.screen)
+	// enter on the mode does nothing; ↑ on the first field stays there (no wrap to Start)
+	m = send(m, "enter", "up")
+	if m.form.field != fMode || m.screen != screenForm || m.form.confirm {
+		t.Fatalf("enter / up on mode: field %d screen %d", m.form.field, m.screen)
 	}
-	m = send(m, "enter")
+	// ↓ to the hosts, enter opens the host list with the current limit ticked
+	m = send(m, "down", "enter")
 	p := m.form.picker
 	if p == nil || !p.sel["web"] {
 		t.Fatalf("picker not open or web not ticked: %+v", p)
@@ -110,10 +111,14 @@ func TestViews(t *testing.T) {
 	m = send(m, " ") // tick the db group
 	checkView(t, "host picker, filtered", m)
 	m = send(m, "enter")
-	if got := m.form.inputs[fLimit].Value(); got != "db,web" || m.form.picker != nil || m.form.field != fStart {
+	if got := m.form.inputs[fLimit].Value(); got != "db,web" || m.form.picker != nil || m.form.field != fLimit {
 		t.Fatalf("after the picker: limit %q, field %d", got, m.form.field)
 	}
-	// Start opens the confirmation; n goes back, nothing runs
+	// Start is reached only by moving down to it; enter there opens the confirmation; n goes back, nothing runs
+	m = send(m, "down", "down", "down", "down", "down")
+	if m.form.field != fStart {
+		t.Fatalf("field %d, want Start", m.form.field)
+	}
 	m = send(m, "enter")
 	if !m.form.confirm {
 		t.Fatal("Start did not ask")
@@ -129,21 +134,21 @@ func TestViews(t *testing.T) {
 		t.Fatalf("field %d, want extra vars", m.form.field)
 	}
 	m = send(m, "x", "=", "1", "enter")
-	if m.form.field != fStart || m.form.confirm || m.run != nil {
-		t.Fatal("enter in extra vars did more than move to Start")
+	if m.form.field != fExtra || m.form.confirm || m.run != nil {
+		t.Fatal("enter in extra vars did something")
 	}
-	// the preset line: 3rd preset fills the fields
-	m = send(m, "up", "right", "right", "enter")
+	// the preset line: 3rd preset fills the fields, the focus stays
+	m = send(m, "down", "down", "down", "right", "right", "enter")
 	f := m.form
-	if f.inputs[fLimit].Value() != "web" || f.inputs[fExtra].Value() != "serial=3 note='a b'" || f.inputs[fTags].Value() != "apt" || f.mode() != ModeCheckApply || f.field != fStart {
+	if f.inputs[fLimit].Value() != "web" || f.inputs[fExtra].Value() != "serial=3 note='a b'" || f.inputs[fTags].Value() != "apt" || f.mode() != ModeCheckApply || f.field != fPresets || f.confirm {
 		t.Errorf("preset: limit %q extra %q tags %q mode %s field %d", f.inputs[fLimit].Value(), f.inputs[fExtra].Value(), f.inputs[fTags].Value(), f.mode(), f.field)
 	}
-	m = send(m, "down", "right") // wraps to the mode field
-	if m.form.mode() != ModeApply {
-		t.Errorf("mode after right: %s", m.form.mode())
+	m = send(m, "up", "up", "up", "up", "up", "right")
+	if m.form.field != fMode || m.form.mode() != ModeApply {
+		t.Errorf("mode after right: %s (field %d)", m.form.mode(), m.form.field)
 	}
 	checkView(t, "form with preset", m)
-	m = send(m, "up", "enter")
+	m = send(m, "down", "down", "down", "down", "down", "down", "enter")
 	checkView(t, "confirm apply", m)
 	m = send(m, "esc", "esc")
 	if m.screen != screenList {
@@ -199,4 +204,77 @@ func TestRealPicker(t *testing.T) {
 	}
 	m = send(m, "enter", "enter", "enter")
 	checkView(t, "real picker", m)
+}
+
+func TestTagPicker(t *testing.T) {
+	m := testModel(t)
+	m = send(m, "enter")
+	m.tags[tagKey(m.form.pb)] = &tagState{tags: []TagInfo{{"apt", 3}, {"docker", 2}, {"never", 1}}}
+	m = send(m, "down", "down", "down") // mode → hosts → extra vars → tags
+	if m.form.field != fTags {
+		t.Fatalf("field %d", m.form.field)
+	}
+	m = send(m, "enter")
+	p := m.form.picker
+	if p == nil || p.target != fTags || len(p.items) != 5 {
+		t.Fatalf("tag picker %+v", p)
+	}
+	m = send(m, " ", "down", " ") // apt, docker
+	checkView(t, "tag picker", m)
+	m = send(m, "enter")
+	if got := m.form.inputs[fTags].Value(); got != "apt,docker" || m.form.field != fTags || m.form.confirm {
+		t.Fatalf("tags %q field %d", got, m.form.field)
+	}
+	// enter again on the field opens the list again, never the confirmation
+	m = send(m, "enter")
+	if m.form.picker == nil || m.form.confirm {
+		t.Fatal("second enter on tags did not reopen the list")
+	}
+	m = send(m, "esc")
+	// skip tags: the current value is ticked again when the list opens
+	m = send(m, "down")
+	if m.form.field != fSkip {
+		t.Fatalf("field %d", m.form.field)
+	}
+	m = send(m, "u", "n", "t", "a", "g", "g", "e", "d", "enter")
+	if p := m.form.picker; p == nil || p.target != fSkip || !p.sel["untagged"] {
+		t.Fatalf("skip picker %+v", p)
+	}
+	m = send(m, "esc")
+	checkView(t, "form with tags", m)
+	if m.form.inputs[fSkip].Value() != "untagged" {
+		t.Errorf("esc changed the value: %q", m.form.inputs[fSkip].Value())
+	}
+	// no tags known yet: a notice, no list
+	m.tags[tagKey(m.form.pb)] = &tagState{loading: true}
+	m = send(m, "enter")
+	if m.form.picker != nil || m.form.notice == "" {
+		t.Error("tag list opened while the tags are being read")
+	}
+}
+
+// TestRealTags reads the tags of a real playbook (ANSIBLE_MENU_TEST_ROOT, ANSIBLE_MENU_TEST_PLAYBOOK); local only.
+func TestRealTags(t *testing.T) {
+	root, pbPath := os.Getenv("ANSIBLE_MENU_TEST_ROOT"), os.Getenv("ANSIBLE_MENU_TEST_PLAYBOOK")
+	if root == "" || pbPath == "" {
+		t.Skip("ANSIBLE_MENU_TEST_ROOT / ANSIBLE_MENU_TEST_PLAYBOOK not set")
+	}
+	invArg, src := ResolveInventory(root, "")
+	tags, err := ListTags(context.Background(), root, invArg, pbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pbs, _ := Discover(root)
+	m := newModel(root, "test", t.TempDir(), invArg, src)
+	m.pbs, m.invReady, m.loading, m.width, m.height = pbs, true, false, 130, 36
+	for i, p := range pbs {
+		if p.Path == pbPath {
+			m.cursor = i
+		}
+	}
+	m = send(m, "enter")
+	m.tags[tagKey(m.form.pb)] = &tagState{tags: tags}
+	checkView(t, "real form", m)
+	m = send(m, "down", "down", "down", "enter")
+	checkView(t, "real tags", m)
 }

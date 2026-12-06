@@ -175,3 +175,26 @@ func TestRunStages(t *testing.T) {
 		}
 	}
 }
+
+func TestParseListTasks(t *testing.T) {
+	out := `playbook: playbooks/site.yml
+
+  play #1 (all): Main	TAGS: [docker,net,base]
+    tasks:
+      Set the id	TAGS: [base, docker, net]
+      base : Users	TAGS: [base, user]
+
+  play #2 (web): Web	TAGS: []
+    tasks:
+      web : Config	TAGS: [web]
+      web : Untagged	TAGS: []
+
+  play #3 (all): Docker	TAGS: [docker, later]
+      TASK TAGS: [docker, later]
+`
+	got := parseListTasks(out)
+	want := []TagInfo{{"base", 2}, {"docker", 1}, {"later", 0}, {"net", 1}, {"user", 1}, {"web", 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+}

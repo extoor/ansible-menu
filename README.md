@@ -43,7 +43,7 @@ Archives for macOS and Linux (arm64, amd64) are attached to every
 [release](https://github.com/extoor/ansible-menu/releases), with `SHA256SUMS`:
 
 ```bash
-v=0.2.0; f=ansible-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
+v=0.3.0; f=ansible-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
 curl -fLO https://github.com/extoor/ansible-menu/releases/download/v$v/$f
 curl -fL https://github.com/extoor/ansible-menu/releases/download/v$v/SHA256SUMS | grep " $f\$" | shasum -a 256 -c
 tar -xzf $f ansible-menu && install -m 755 ansible-menu ~/bin/ansible-menu && rm ansible-menu $f
@@ -66,11 +66,14 @@ ansible-menu --list              # playbooks and their last run, no TUI
 ```
 
 Keys: `↑↓`/`jk` select • `enter` run form • `r` reload the inventory • `q` quit.
-In the form: `↑↓`/`tab` field • `←→`/`space` change the mode or the preset • `enter` next field (on hosts: open the
-host list; on the preset: fill the fields; on Start: the confirmation) • `esc` back to the list.
+In the form (it opens under Details, in place of History): `↑↓`/`tab` field (stops at the ends) • `←→`/`space` change
+the mode or the preset • `enter` acts on the field and stays there: on hosts, tags or skip tags it opens the list, on
+the preset it fills the fields, on the Start button (the last line, reached only with `↓`) it opens the confirmation
+• `esc` back to the list.
 Confirmation: `y` start • `n`/`esc` back to the form.
-Host list: type to filter • `↑↓` move • `space` tick • `ctrl+a` all shown / none • `ctrl+x` clear • `enter` done •
-`esc` cancel. Nothing ticked means every host of the playbook.
+Host / tag list: type to filter • `↑↓` move • `space` tick • `ctrl+a` all shown / none • `ctrl+x` clear • `enter` done •
+`esc` cancel. No host ticked means every host of the playbook; the tag list shows how many tasks have each tag and
+the special `tagged` / `untagged` (read locally with `ansible-playbook --list-tasks`).
 In a run: `y` apply / `n` cancel at the question • `ctrl+c` stop (twice: kill) • `enter` back to the form.
 Console: mouse wheel, `↑↓`, `pgup`/`pgdn`, `ctrl+u`/`ctrl+d`, `g`/`G` top / bottom, `f` follow on / off.
 Panels: drag a border with the mouse, or `<` `>` width, `{` `}` details height, `=` reset (kept in

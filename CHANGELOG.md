@@ -3,6 +3,17 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`ansible-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.3.0 (2026-12-06)
+
+- Tags and skip tags are ticked in a list too (`enter` on the field): the tags of the playbook with the number of
+  tasks that have each (read locally with `ansible-playbook --list-tasks`, once per change of the file), plus the
+  special `tagged` / `untagged`. The known tags are shown under the tag fields.
+- `enter` never moves the focus any more: it opens the list of the field or fills the preset and stays there. Only
+  `↑↓` / `tab` move, and they stop at the first and the last field instead of wrapping, so the Start button is reached
+  only on purpose.
+- The Details panel stays where it is when the run form opens; the form takes the place of History (the lower panel is
+  taller by default).
+
 ## 0.2.0 (2026-12-06)
 
 A run cannot start by accident any more.

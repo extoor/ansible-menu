@@ -124,6 +124,36 @@ type inventoryMsg struct {
 	err error
 }
 type infoMsg struct{ ansible string }
+type tagsMsg struct {
+	key  string
+	tags []TagInfo
+	err  error
+}
+
+// tagState: the tags of one version of a playbook (read once per file change).
+type tagState struct {
+	loading bool
+	tags    []TagInfo
+	err     error
+}
+
+func tagKey(p Playbook) string { return fmt.Sprintf("%s@%d", p.Path, p.ModTime) }
+
+func (m model) tagState(p Playbook) *tagState { return m.tags[tagKey(p)] }
+
+// loadTags starts reading the tags of a playbook unless they are read or being read.
+func (m model) loadTags(p Playbook) tea.Cmd {
+	key := tagKey(p)
+	if _, ok := m.tags[key]; ok {
+		return nil
+	}
+	m.tags[key] = &tagState{loading: true}
+	root, inv, path := m.root, m.invArg, p.Path
+	return func() tea.Msg {
+		tags, err := ListTags(context.Background(), root, inv, path)
+		return tagsMsg{key, tags, err}
+	}
+}
 
 // ---- model ----
 
@@ -141,6 +171,7 @@ type model struct {
 	invErr   error
 	invReady bool
 	history  []HistoryEntry
+	tags     map[string]*tagState // by tagKey
 	hasLint  bool
 	ansible  string
 	loading  bool
@@ -163,7 +194,7 @@ func newModel(root, rootSource, logDir, inv, invSrc string) model {
 	sp.Style = lipgloss.NewStyle().Foreground(cFocus)
 	return model{root: root, rootSource: rootSource, logDir: logDir, invArg: inv, invSrc: invSrc, spin: sp,
 		loading: true, status: "reading the inventory…", width: 120, height: 32, hasLint: HasLint(),
-		history: ReadHistory(logDir)}
+		history: ReadHistory(logDir), tags: map[string]*tagState{}}
 }
 
 func (m model) Init() tea.Cmd {
@@ -253,6 +284,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case infoMsg:
 		m.ansible = msg.ansible
 		return m, nil
+	case tagsMsg:
+		m.tags[msg.key] = &tagState{tags: msg.tags, err: msg.err}
+		return m, nil
 	}
 
 	if mm, ok := msg.(tea.MouseMsg); ok && m.screen != screenForm && m.handleMouseLayout(mm) {
@@ -313,7 +347,7 @@ func (m model) updateList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.form = newForm(p, m.hasLint, last)
 			m.screen = screenForm
-			return m, textinput.Blink
+			return m, tea.Batch(textinput.Blink, m.loadTags(p))
 		}
 	}
 	m.clampCursor()
@@ -479,10 +513,9 @@ func (m model) viewMain() string {
 
 	var details, low string
 	if m.screen == screenForm && m.form != nil {
-		// the form gets most of the height: the host list needs it
-		formH := clamp(bodyH-8, minPanelH, bodyH-minPanelH)
-		details = panel(m.formTitle(), m.formView(rightW-2, formH-2), rightW, formH, true)
-		low = panel("Playbook", m.detailsView(rightW-2, false), rightW, bodyH-formH, false)
+		// Details stays where it is; the form takes the place of History
+		details = panel("Details", m.detailsView(rightW-2, true), rightW, detailH, m.drag == dragDetailSplit)
+		low = panel(m.formTitle(), m.formView(rightW-2, lowH-2), rightW, lowH, true)
 	} else {
 		details = panel("Details", m.detailsView(rightW-2, true), rightW, detailH, m.drag == dragDetailSplit)
 		low = panel("History", m.historyView(), rightW, lowH, m.drag == dragDetailSplit)

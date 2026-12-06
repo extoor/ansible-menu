@@ -1,8 +1,9 @@
 package main
 
 // The run form: mode, hosts (picked from a list or typed as a pattern), extra vars, tags, a preset, and a Start button.
-// enter never starts a run by itself: it moves on, and Start opens a confirmation that shows what will run where; only
-// y there starts it. A mode that changes hosts asks y once more before the apply stage.
+// enter acts on the field it is on (opens a list, fills a preset) and never moves the focus; only ↑↓ / tab move, and
+// they stop at the ends instead of wrapping. A run starts only from the Start button, through a confirmation that shows
+// what will run where, and only on y there. A mode that changes hosts asks y once more before the apply stage.
 
 import (
 	"fmt"
@@ -73,7 +74,7 @@ func (f *formState) mode() Mode { return f.modes[f.modeSel] }
 // focus moves to field i; the preset line is skipped when the playbook has none.
 func (f *formState) focus(i int) {
 	from := f.field
-	f.field = (i + fCount) % fCount
+	f.field = clamp(i, 0, fCount-1) // no wrap: ↑ on the first field never lands on Start
 	if f.field == fPresets && len(f.pb.Presets) == 0 {
 		if i < from {
 			f.field = fSkip
@@ -176,9 +177,12 @@ type pickItem struct {
 	group  bool
 	hosts  []string // group: its hosts within the playbook
 	groups []string // host: its groups
+	info   string   // shown after the name
 }
 
+// hostPicker is a list with check boxes for one field: the hosts (fLimit) or the tags (fTags, fSkip).
 type hostPicker struct {
+	target int
 	items  []pickItem
 	sel    map[string]bool
 	cursor int
@@ -210,23 +214,59 @@ func (m model) newPicker(f *formState) *hostPicker {
 	for _, h := range scope {
 		items = append(items, pickItem{name: h, hosts: []string{h}, groups: hostGroups[h]})
 	}
-	p := &hostPicker{items: items, sel: map[string]bool{}, filter: newInput("type to filter")}
+	for i := range items {
+		switch it := &items[i]; {
+		case it.group:
+			it.info = "group, " + plural(len(it.hosts), "host")
+		case len(it.groups) == 0:
+			it.info = "no group"
+		default:
+			it.info = "in " + strings.Join(it.groups, ", ")
+		}
+	}
+	return newChecklist(fLimit, items, f.inputs[fLimit].Value(), "the current limit is a pattern")
+}
+
+// newTagPicker lists the tags of the playbook and the special tags tagged / untagged.
+func newTagPicker(f *formState, target int, tags []TagInfo) *hostPicker {
+	var items []pickItem
+	for _, t := range tags {
+		info := plural(t.Tasks, "task")
+		switch {
+		case t.Tasks == 0:
+			info = "on a play (its tasks are not listed)"
+		case t.Name == "always":
+			info += ", run unless skipped by name"
+		case t.Name == "never":
+			info += ", run only when asked by name"
+		}
+		items = append(items, pickItem{name: t.Name, info: info})
+	}
+	items = append(items, pickItem{name: "tagged", info: "special: every task that has a tag"},
+		pickItem{name: "untagged", info: "special: every task without a tag"})
+	return newChecklist(target, items, f.inputs[target].Value(), "the current value has unknown tags")
+}
+
+// newChecklist ticks the names of cur (a list split on , or :) when all of them are in the list.
+func newChecklist(target int, items []pickItem, cur, unknownNote string) *hostPicker {
+	p := &hostPicker{target: target, items: items, sel: map[string]bool{}, filter: newInput("type to filter")}
 	p.filter.Focus()
-	// keep the current limit when it is a plain list of these names
-	cur := strings.TrimSpace(f.inputs[fLimit].Value())
-	if cur != "" {
-		known := map[string]bool{}
-		for _, it := range items {
-			known[it.name] = true
+	cur = strings.TrimSpace(cur)
+	if cur == "" {
+		return p
+	}
+	known := map[string]bool{}
+	for _, it := range items {
+		known[it.name] = true
+	}
+	for _, n := range strings.FieldsFunc(cur, func(r rune) bool { return r == ',' || r == ':' }) {
+		n = strings.TrimSpace(n)
+		if !known[n] {
+			p.sel = map[string]bool{}
+			p.note = unknownNote + " (" + cur + "): choosing here replaces it"
+			break
 		}
-		for _, n := range strings.FieldsFunc(cur, func(r rune) bool { return r == ',' || r == ':' }) {
-			if !known[n] {
-				p.sel = map[string]bool{}
-				p.note = "the current limit is a pattern (" + cur + "): choosing here replaces it"
-				break
-			}
-			p.sel[n] = true
-		}
+		p.sel[n] = true
 	}
 	return p
 }
@@ -319,15 +359,31 @@ func (p *hostPicker) update(msg tea.KeyMsg) {
 	p.cursor = clamp(p.cursor, 0, max(0, len(p.visible())-1))
 }
 
+// summary: what the ticks mean for the run.
+func (p *hostPicker) summary() string {
+	if p.target == fLimit {
+		sel := p.selectedHosts()
+		if len(sel) == 0 {
+			return warnStyle.Render("nothing: the run goes to every host of the playbook")
+		}
+		return okStyle.Render(plural(len(sel), "host")+": ") + textStyle.Render(hostList(sel, 10))
+	}
+	v := p.limit()
+	switch {
+	case v == "" && p.target == fTags:
+		return dimStyle.Render("nothing: every task runs (except tags never)")
+	case v == "":
+		return dimStyle.Render("nothing: no task is skipped")
+	case p.target == fTags:
+		return okStyle.Render("run only: ") + textStyle.Render(v)
+	}
+	return warnStyle.Render("skip: ") + textStyle.Render(v)
+}
+
 func (p *hostPicker) view(w, h int) string {
 	var b strings.Builder
-	sel := p.selectedHosts()
 	b.WriteString(labelStyle.Render(" filter") + p.filter.View() + "\n")
-	if len(sel) == 0 {
-		b.WriteString(labelStyle.Render(" selected") + warnStyle.Render("nothing: the run goes to every host of the playbook") + "\n")
-	} else {
-		b.WriteString(labelStyle.Render(" selected") + okStyle.Render(fmt.Sprintf("%d hosts: ", len(sel))) + textStyle.Render(hostList(sel, 10)) + "\n")
-	}
+	b.WriteString(labelStyle.Render(" selected") + p.summary() + "\n")
 	if p.note != "" {
 		b.WriteString(warnStyle.Render(" "+p.note) + "\n")
 	}
@@ -357,12 +413,7 @@ func (p *hostPicker) view(w, h int) string {
 		}
 		name := ansi.Truncate(it.name, nameW, "…")
 		name += strings.Repeat(" ", nameW-ansi.StringWidth(name))
-		info := "in " + strings.Join(it.groups, ", ")
-		if it.group {
-			info = "group, " + plural(len(it.hosts), "host")
-		} else if len(it.groups) == 0 {
-			info = "no group"
-		}
+		info := it.info
 		if k == p.cursor {
 			b.WriteString(selStyle.Render(" "+box+" "+name+"  "+info+" ") + "\n")
 			continue
@@ -418,10 +469,10 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if p := f.picker; p != nil {
 		switch k.String() {
 		case "enter":
-			f.inputs[fLimit].SetValue(p.limit())
-			f.inputs[fLimit].CursorEnd()
+			f.inputs[p.target].SetValue(p.limit())
+			f.inputs[p.target].CursorEnd()
 			f.picker = nil
-			f.focus(fStart)
+			f.focus(p.target) // stays on the field: Start is a separate step
 		case "esc":
 			f.picker = nil
 		default:
@@ -448,8 +499,6 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f.modeSel = (f.modeSel - 1 + len(f.modes)) % len(f.modes)
 		case "right", "l", " ":
 			f.modeSel = (f.modeSel + 1) % len(f.modes)
-		case "enter":
-			f.focus(fLimit)
 		}
 		return m, nil
 	case fLimit:
@@ -461,9 +510,23 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f.picker = m.newPicker(f)
 			return m, nil
 		}
-	case fExtra, fTags, fSkip:
+	case fExtra:
 		if k.String() == "enter" {
-			f.focus(fStart)
+			return m, nil
+		}
+	case fTags, fSkip:
+		if k.String() == "enter" {
+			ts := m.tagState(f.pb)
+			switch {
+			case ts == nil || ts.loading:
+				f.notice = "reading the tags of the playbook…"
+			case ts.err != nil:
+				f.notice = "tags not read: " + ts.err.Error()
+			case len(ts.tags) == 0:
+				f.notice = "this playbook has no tags"
+			default:
+				f.picker = newTagPicker(f, f.field, ts.tags)
+			}
 			return m, nil
 		}
 	case fPresets:
@@ -474,8 +537,7 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f.presetSel = (f.presetSel + 1) % len(f.pb.Presets)
 		case "enter":
 			f.applyPreset()
-			f.focus(fStart)
-			f.notice = "preset filled in: check the fields, then Start"
+			f.notice = "preset filled in: check the fields; to run, go down to Start"
 		}
 		return m, nil
 	case fStart:
@@ -500,6 +562,10 @@ func (m model) formTitle() string {
 	switch {
 	case f.confirm:
 		return "Start? " + f.pb.Path
+	case f.picker != nil && f.picker.target == fTags:
+		return "Run only these tags: " + f.pb.Path
+	case f.picker != nil && f.picker.target == fSkip:
+		return "Skip these tags: " + f.pb.Path
 	case f.picker != nil:
 		return "Choose hosts: " + f.pb.Path
 	}
@@ -517,15 +583,17 @@ func (m model) formKeys() string {
 	common := []string{"↑↓ tab", "field", "esc", "back"}
 	switch f.field {
 	case fMode:
-		return keys(append([]string{"←→ space", "change mode", "enter", "next"}, common...)...)
+		return keys(append([]string{"←→ space", "change mode"}, common...)...)
 	case fLimit:
 		return keys(append([]string{"enter", "pick hosts from a list", "type", "a pattern (web,db:!db3)"}, common...)...)
+	case fTags, fSkip:
+		return keys(append([]string{"enter", "pick tags from a list", "type", "tags (a,b)"}, common...)...)
 	case fPresets:
 		return keys(append([]string{"←→", "choose preset", "enter", "fill the fields"}, common...)...)
 	case fStart:
 		return keys(append([]string{"enter", "review and start"}, common...)...)
 	}
-	return keys(append([]string{"type", "value", "enter", "to Start"}, common...)...)
+	return keys(append([]string{"type", "value"}, common...)...)
 }
 
 func (m model) formView(w, h int) string {
@@ -580,16 +648,18 @@ func (m model) formView(w, h int) string {
 		}
 		b.WriteString(label(it.i, it.name) + v + "\n")
 	}
+	b.WriteString(labelStyle.Render("") + m.tagsHint() + "\n")
 	if len(f.pb.Presets) > 0 {
 		p := f.pb.Presets[f.presetSel]
 		line := dimStyle.Render(fmt.Sprintf("%d/%d  ", f.presetSel+1, len(f.pb.Presets))) + cmdStyle.Render(p.Args) + dimStyle.Render(noteSuffix(p.Note))
 		b.WriteString("\n" + label(fPresets, "preset") + line + "\n")
 	}
-	btn := " Start… "
+	// the Start button: its own line, reached only with ↓ / tab
+	b.WriteString("\n" + dimStyle.Render(" "+strings.Repeat("─", max(10, w-2))) + "\n")
 	if f.field == fStart {
-		b.WriteString("\n" + labelStyle.Render("") + keyStyle.Render("▶"+btn) + dimStyle.Render("  enter: review what will run, then y") + "\n")
+		b.WriteString(" " + keyStyle.Render("▶ Start…") + warnStyle.Render("  enter: show what will run; it starts only on y there") + "\n")
 	} else {
-		b.WriteString("\n" + labelStyle.Render("") + dimStyle.Render("[▶"+btn+"]") + "\n")
+		b.WriteString(" " + dimStyle.Render("[ ▶ Start… ]") + dimStyle.Render("  ↓ to here to run") + "\n")
 	}
 	if f.notice != "" {
 		b.WriteString("\n" + warnStyle.Render(" "+f.notice) + "\n")
@@ -691,4 +761,22 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// tagsHint: the known tags of the playbook, under the tag fields.
+func (m model) tagsHint() string {
+	ts := m.tagState(m.form.pb)
+	switch {
+	case ts == nil || ts.loading:
+		return dimStyle.Render(m.spin.View() + " reading the tags…")
+	case ts.err != nil:
+		return errStyle.Render("tags not read: " + ts.err.Error())
+	case len(ts.tags) == 0:
+		return dimStyle.Render("no tags in this playbook")
+	}
+	names := make([]string, 0, len(ts.tags))
+	for _, t := range ts.tags {
+		names = append(names, t.Name)
+	}
+	return dimStyle.Render(plural(len(names), "tag") + ": " + hostList(names, 12) + "  (enter on a tag field: pick)")
 }
