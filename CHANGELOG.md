@@ -3,6 +3,11 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`ansible-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.3.2 (2026-12-07)
+
+- CI: gitleaks runs as its container over the whole history instead of gitleaks-action, which failed on the first
+  push (a range starting at the root commit).
+
 ## 0.3.1 (2026-12-06)
 
 - The preset line starts at "none": before, it always showed the first example of the playbook header, which looked
