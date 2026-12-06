@@ -138,7 +138,15 @@ func TestViews(t *testing.T) {
 		t.Fatal("enter in extra vars did something")
 	}
 	// the preset line: 3rd preset fills the fields, the focus stays
-	m = send(m, "down", "down", "down", "right", "right", "enter")
+	m = send(m, "down", "down", "down")
+	if m.form.field != fPresets || m.form.presetSel != -1 {
+		t.Fatalf("preset field %d sel %d", m.form.field, m.form.presetSel)
+	}
+	m = send(m, "enter") // nothing chosen: changes nothing
+	if m.form.inputs[fTags].Value() != "" || m.form.presetUsed != -1 {
+		t.Fatal("enter on 'none' filled something")
+	}
+	m = send(m, "left", "enter") // left from none: the last (3rd) preset
 	f := m.form
 	if f.inputs[fLimit].Value() != "web" || f.inputs[fExtra].Value() != "serial=3 note='a b'" || f.inputs[fTags].Value() != "apt" || f.mode() != ModeCheckApply || f.field != fPresets || f.confirm {
 		t.Errorf("preset: limit %q extra %q tags %q mode %s field %d", f.inputs[fLimit].Value(), f.inputs[fExtra].Value(), f.inputs[fTags].Value(), f.mode(), f.field)

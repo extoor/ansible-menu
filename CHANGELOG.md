@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`ansible-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.3.1 (2026-12-06)
+
+- The preset line starts at "none": before, it always showed the first example of the playbook header, which looked
+  as if it were chosen. `←→` browse none → 1 … n → none; an example not filled in yet says so, a filled-in one shows
+  "✓ filled in". A preset never changes anything until `enter` on it.
+
 ## 0.3.0 (2026-12-06)
 
 - Tags and skip tags are ticked in a list too (`enter` on the field): the tags of the playbook with the number of

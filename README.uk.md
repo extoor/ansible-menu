@@ -43,7 +43,7 @@
 [релізу](https://github.com/extoor/ansible-menu/releases), разом із `SHA256SUMS`:
 
 ```bash
-v=0.3.0; f=ansible-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
+v=0.3.1; f=ansible-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
 curl -fLO https://github.com/extoor/ansible-menu/releases/download/v$v/$f
 curl -fL https://github.com/extoor/ansible-menu/releases/download/v$v/SHA256SUMS | grep " $f\$" | shasum -a 256 -c
 tar -xzf $f ansible-menu && install -m 755 ansible-menu ~/bin/ansible-menu && rm ansible-menu $f

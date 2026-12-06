@@ -27,15 +27,16 @@ const (
 )
 
 type formState struct {
-	pb        Playbook
-	field     int
-	modes     []Mode
-	modeSel   int
-	inputs    [fCount]textinput.Model // fLimit..fSkip used
-	presetSel int
-	picker    *hostPicker
-	confirm   bool
-	notice    string // one-line message under the form (e.g. why Start did nothing)
+	pb         Playbook
+	field      int
+	modes      []Mode
+	modeSel    int
+	inputs     [fCount]textinput.Model // fLimit..fSkip used
+	presetSel  int                     // -1: none shown; else the preset being looked at (it changes nothing until enter)
+	presetUsed int                     // the preset last filled in, -1: none
+	picker     *hostPicker
+	confirm    bool
+	notice     string // one-line message under the form (e.g. why Start did nothing)
 }
 
 func newInput(placeholder string) textinput.Model {
@@ -49,7 +50,7 @@ func newInput(placeholder string) textinput.Model {
 }
 
 func newForm(pb Playbook, hasLint bool, last *HistoryEntry) *formState {
-	f := &formState{pb: pb, modes: []Mode{ModeCheck, ModeCheckApply, ModeApply, ModeSyntax}}
+	f := &formState{pb: pb, modes: []Mode{ModeCheck, ModeCheckApply, ModeApply, ModeSyntax}, presetSel: -1, presetUsed: -1}
 	if hasLint {
 		f.modes = append(f.modes, ModeLint)
 	}
@@ -93,6 +94,10 @@ func (f *formState) focus(i int) {
 }
 
 func (f *formState) applyPreset() {
+	if f.presetSel < 0 || f.presetSel >= len(f.pb.Presets) {
+		return
+	}
+	f.presetUsed = f.presetSel
 	p := f.pb.Presets[f.presetSel]
 	f.inputs[fLimit].SetValue(p.Limit)
 	f.inputs[fExtra].SetValue(strings.Join(p.Extra, " "))
@@ -530,12 +535,18 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case fPresets:
+		// browse: none, 1, 2, …, n, none, …
+		n := len(f.pb.Presets) + 1
 		switch k.String() {
 		case "left", "h":
-			f.presetSel = (f.presetSel - 1 + len(f.pb.Presets)) % len(f.pb.Presets)
+			f.presetSel = (f.presetSel+n)%n - 1
 		case "right", "l", " ":
-			f.presetSel = (f.presetSel + 1) % len(f.pb.Presets)
+			f.presetSel = (f.presetSel+2)%n - 1
 		case "enter":
+			if f.presetSel < 0 {
+				f.notice = "no preset chosen: ←→ to look at the examples from the playbook header"
+				return m, nil
+			}
 			f.applyPreset()
 			f.notice = "preset filled in: check the fields; to run, go down to Start"
 		}
@@ -650,8 +661,19 @@ func (m model) formView(w, h int) string {
 	}
 	b.WriteString(labelStyle.Render("") + m.tagsHint() + "\n")
 	if len(f.pb.Presets) > 0 {
-		p := f.pb.Presets[f.presetSel]
-		line := dimStyle.Render(fmt.Sprintf("%d/%d  ", f.presetSel+1, len(f.pb.Presets))) + cmdStyle.Render(p.Args) + dimStyle.Render(noteSuffix(p.Note))
+		var line string
+		if f.presetSel < 0 {
+			line = dimStyle.Render(fmt.Sprintf("none · %s from the playbook header, ←→ to look",
+				plural(len(f.pb.Presets), "example")))
+		} else {
+			p := f.pb.Presets[f.presetSel]
+			line = dimStyle.Render(fmt.Sprintf("%d/%d  ", f.presetSel+1, len(f.pb.Presets))) + cmdStyle.Render(p.Args) + dimStyle.Render(noteSuffix(p.Note))
+			if f.presetSel == f.presetUsed {
+				line += okStyle.Render("  ✓ filled in")
+			} else {
+				line += warnStyle.Render("  not used: enter fills the fields")
+			}
+		}
 		b.WriteString("\n" + label(fPresets, "preset") + line + "\n")
 	}
 	// the Start button: its own line, reached only with ↓ / tab
