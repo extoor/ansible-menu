@@ -46,11 +46,14 @@ func TestInventory(t *testing.T) {
 	if _, ok := inv.Match("web*"); ok {
 		t.Error("wildcard resolved")
 	}
-	if p, n := inv.Complete("web1,!s"); p != "web1," || !reflect.DeepEqual(n, []string{"!site", "!solo"}) {
-		t.Errorf("complete %q %q", p, n)
-	}
-	if p, n := inv.Complete("w"); p != "" || !reflect.DeepEqual(n, []string{"web", "web1", "web2"}) {
-		t.Errorf("complete %q %q", p, n)
+}
+
+func TestNaturalLess(t *testing.T) {
+	s := []string{"node10.example.org", "node3.example.org", "db2", "node9.example.org", "node03b", "a", "node100"}
+	naturalSort(s)
+	want := []string{"a", "db2", "node3.example.org", "node03b", "node9.example.org", "node10.example.org", "node100"}
+	if !reflect.DeepEqual(s, want) {
+		t.Errorf("%q", s)
 	}
 }
 

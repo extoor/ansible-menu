@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -46,6 +47,8 @@ func send(m model, keys ...string) model {
 			msg = tea.KeyMsg{Type: tea.KeyRight}
 		case "esc":
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case " ":
+			msg = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -89,32 +92,60 @@ func TestViews(t *testing.T) {
 	}
 	checkView(t, "form", m)
 
-	// limit: clear it, type "s", tab completes the names starting with s
-	m = send(m, "down")
-	for range 3 {
-		nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-		m = nm.(model)
+	// enter on the mode goes to the hosts, enter there opens the host list with the current limit ticked
+	m = send(m, "enter")
+	if m.form.field != fLimit || m.screen != screenForm {
+		t.Fatalf("enter on mode: field %d screen %d", m.form.field, m.screen)
 	}
-	m = send(m, "s", "tab")
-	if got := m.form.inputs[fLimit].Value(); got != "site" {
-		t.Errorf("tab completion: %q", got)
+	m = send(m, "enter")
+	p := m.form.picker
+	if p == nil || !p.sel["web"] {
+		t.Fatalf("picker not open or web not ticked: %+v", p)
 	}
-	m = send(m, "tab")
-	if got := m.form.inputs[fLimit].Value(); got != "solo" {
-		t.Errorf("second tab: %q", got)
+	checkView(t, "host picker", m)
+	m = send(m, "d", "b") // filter: db, db1
+	if v := p.visible(); len(v) != 2 || p.items[v[0]].name != "db" {
+		t.Fatalf("filter: %v", v)
 	}
-	// the preset field: 3rd preset fills the fields
-	m = send(m, "down", "down", "down", "down", "right", "right", "enter")
+	m = send(m, " ") // tick the db group
+	checkView(t, "host picker, filtered", m)
+	m = send(m, "enter")
+	if got := m.form.inputs[fLimit].Value(); got != "db,web" || m.form.picker != nil || m.form.field != fStart {
+		t.Fatalf("after the picker: limit %q, field %d", got, m.form.field)
+	}
+	// Start opens the confirmation; n goes back, nothing runs
+	m = send(m, "enter")
+	if !m.form.confirm {
+		t.Fatal("Start did not ask")
+	}
+	checkView(t, "confirm", m)
+	m = send(m, "n")
+	if m.form.confirm || m.screen != screenForm || m.run != nil {
+		t.Fatal("n did not go back to the form")
+	}
+	// enter in a text field moves to Start, never starts
+	m = send(m, "up", "up", "up", "up")
+	if m.form.field != fExtra {
+		t.Fatalf("field %d, want extra vars", m.form.field)
+	}
+	m = send(m, "x", "=", "1", "enter")
+	if m.form.field != fStart || m.form.confirm || m.run != nil {
+		t.Fatal("enter in extra vars did more than move to Start")
+	}
+	// the preset line: 3rd preset fills the fields
+	m = send(m, "up", "right", "right", "enter")
 	f := m.form
-	if f.inputs[fLimit].Value() != "web" || f.inputs[fExtra].Value() != "serial=3 note='a b'" || f.inputs[fTags].Value() != "apt" || f.mode() != ModeCheckApply {
-		t.Errorf("preset: limit %q extra %q tags %q mode %s", f.inputs[fLimit].Value(), f.inputs[fExtra].Value(), f.inputs[fTags].Value(), f.mode())
+	if f.inputs[fLimit].Value() != "web" || f.inputs[fExtra].Value() != "serial=3 note='a b'" || f.inputs[fTags].Value() != "apt" || f.mode() != ModeCheckApply || f.field != fStart {
+		t.Errorf("preset: limit %q extra %q tags %q mode %s field %d", f.inputs[fLimit].Value(), f.inputs[fExtra].Value(), f.inputs[fTags].Value(), f.mode(), f.field)
 	}
-	m = send(m, "right") // mode field is focused after a preset
+	m = send(m, "down", "right") // wraps to the mode field
 	if m.form.mode() != ModeApply {
 		t.Errorf("mode after right: %s", m.form.mode())
 	}
 	checkView(t, "form with preset", m)
-	m = send(m, "esc")
+	m = send(m, "up", "enter")
+	checkView(t, "confirm apply", m)
+	m = send(m, "esc", "esc")
 	if m.screen != screenList {
 		t.Error("esc did not go back")
 	}
@@ -144,4 +175,28 @@ func TestRunView(t *testing.T) {
 	if rs.result() != "ok" {
 		t.Errorf("result %s", rs.result())
 	}
+}
+
+// TestRealPicker renders the host list of a real repo (ANSIBLE_MENU_TEST_ROOT, ANSIBLE_MENU_TEST_PLAYBOOK); reading
+// the inventory is local.
+func TestRealPicker(t *testing.T) {
+	root, pbPath := os.Getenv("ANSIBLE_MENU_TEST_ROOT"), os.Getenv("ANSIBLE_MENU_TEST_PLAYBOOK")
+	if root == "" || pbPath == "" {
+		t.Skip("ANSIBLE_MENU_TEST_ROOT / ANSIBLE_MENU_TEST_PLAYBOOK not set")
+	}
+	invArg, src := ResolveInventory(root, "")
+	inv, err := LoadInventory(context.Background(), root, invArg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pbs, _ := Discover(root)
+	m := newModel(root, "test", t.TempDir(), invArg, src)
+	m.pbs, m.inv, m.invReady, m.loading, m.width, m.height = pbs, inv, true, false, 130, 40
+	for i, p := range pbs {
+		if p.Path == pbPath {
+			m.cursor = i
+		}
+	}
+	m = send(m, "enter", "enter", "enter")
+	checkView(t, "real picker", m)
 }

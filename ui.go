@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -50,7 +49,7 @@ var (
 	keyStyle    = lipgloss.NewStyle().Foreground(cHeaderB).Background(cAccent).Bold(true).Padding(0, 1)
 	keyDesc     = lipgloss.NewStyle().Foreground(cDim).Padding(0, 1)
 	headerStyle = lipgloss.NewStyle().Foreground(cAccent).Bold(true)
-	labelStyle  = lipgloss.NewStyle().Foreground(cDim).Width(11)
+	labelStyle  = lipgloss.NewStyle().Foreground(cDim).Width(12)
 )
 
 // panel draws a rounded box with the title in the top border.
@@ -125,117 +124,6 @@ type inventoryMsg struct {
 	err error
 }
 type infoMsg struct{ ansible string }
-
-// ---- form ----
-
-const (
-	fMode = iota
-	fLimit
-	fExtra
-	fTags
-	fSkip
-	fPresets
-	fCount
-)
-
-type formState struct {
-	pb        Playbook
-	field     int
-	modes     []Mode
-	modeSel   int
-	inputs    [fCount]textinput.Model // fLimit..fSkip used
-	presetSel int
-	comp      []string // completions of the limit
-	compIdx   int
-	compBase  string
-}
-
-func newInput(placeholder string) textinput.Model {
-	ti := textinput.New()
-	ti.Prompt = ""
-	ti.Placeholder = placeholder
-	ti.CharLimit = 4096
-	ti.PlaceholderStyle = dimStyle
-	ti.TextStyle = textStyle
-	return ti
-}
-
-func newForm(pb Playbook, hasLint bool, last *HistoryEntry) *formState {
-	f := &formState{pb: pb, modes: []Mode{ModeCheck, ModeCheckApply, ModeApply, ModeSyntax}}
-	if hasLint {
-		f.modes = append(f.modes, ModeLint)
-	}
-	f.inputs[fLimit] = newInput("all hosts of the play; e.g. web or web1,web2 or web:!web3 (tab completes)")
-	f.inputs[fExtra] = newInput("key=value key2=value2, JSON or @file")
-	f.inputs[fTags] = newInput("tags to run")
-	f.inputs[fSkip] = newInput("tags to skip")
-	if last != nil { // start from the last run of this playbook
-		f.inputs[fLimit].SetValue(last.Limit)
-		if !strings.Contains(last.Extra, "***") {
-			f.inputs[fExtra].SetValue(last.Extra)
-		}
-		f.inputs[fTags].SetValue(last.Tags)
-		f.inputs[fSkip].SetValue(last.SkipTags)
-	}
-	f.focus(fMode)
-	return f
-}
-
-func (f *formState) mode() Mode { return f.modes[f.modeSel] }
-
-func (f *formState) focus(i int) {
-	f.field = (i + fCount) % fCount
-	if f.field == fPresets && len(f.pb.Presets) == 0 {
-		if i > fPresets || i < 0 {
-			f.field = fMode
-		} else {
-			f.field = fSkip
-		}
-	}
-	for k := fLimit; k <= fSkip; k++ {
-		if k == f.field {
-			f.inputs[k].Focus()
-		} else {
-			f.inputs[k].Blur()
-		}
-	}
-	f.comp = nil
-}
-
-func (f *formState) applyPreset() {
-	p := f.pb.Presets[f.presetSel]
-	f.inputs[fLimit].SetValue(p.Limit)
-	f.inputs[fExtra].SetValue(strings.Join(p.Extra, " "))
-	f.inputs[fTags].SetValue(p.Tags)
-	f.inputs[fSkip].SetValue(p.SkipTags)
-	for i, m := range f.modes {
-		if (p.Check && m == ModeCheck) || (!p.Check && m == ModeCheckApply) {
-			f.modeSel = i
-		}
-	}
-}
-
-func (f *formState) target(inv string) Target {
-	return Target{Playbook: f.pb.Path, Inventory: inv, Limit: strings.TrimSpace(f.inputs[fLimit].Value()),
-		Extra: strings.TrimSpace(f.inputs[fExtra].Value()), Tags: strings.TrimSpace(f.inputs[fTags].Value()),
-		SkipTags: strings.TrimSpace(f.inputs[fSkip].Value())}
-}
-
-// complete cycles the limit through the inventory names that start with its last part.
-func (f *formState) complete(inv Inventory) {
-	in := &f.inputs[fLimit]
-	if f.comp == nil {
-		f.compBase, f.comp = inv.Complete(in.Value())
-		f.compIdx = -1
-		if len(f.comp) == 0 {
-			f.comp = nil
-			return
-		}
-	}
-	f.compIdx = (f.compIdx + 1) % len(f.comp)
-	in.SetValue(f.compBase + f.comp[f.compIdx])
-	in.CursorEnd()
-}
 
 // ---- model ----
 
@@ -432,73 +320,6 @@ func (m model) updateList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
-	f := m.form
-	k, ok := msg.(tea.KeyMsg)
-	if !ok {
-		if f.field >= fLimit && f.field <= fSkip {
-			var cmd tea.Cmd
-			f.inputs[f.field], cmd = f.inputs[f.field].Update(msg)
-			return m, cmd
-		}
-		return m, nil
-	}
-	switch k.String() {
-	case "ctrl+c":
-		return m, tea.Quit
-	case "esc":
-		m.screen, m.form = screenList, nil
-		return m, nil
-	case "down", "shift+down":
-		f.focus(f.field + 1)
-		return m, nil
-	case "up", "shift+up":
-		f.focus(f.field - 1)
-		return m, nil
-	case "shift+tab":
-		f.focus(f.field - 1)
-		return m, nil
-	case "tab":
-		if f.field == fLimit && m.invReady && m.invErr == nil {
-			f.complete(m.inv)
-			if f.comp != nil {
-				return m, nil
-			}
-		}
-		f.focus(f.field + 1)
-		return m, nil
-	case "enter":
-		if f.field == fPresets {
-			f.applyPreset()
-			f.focus(fMode)
-			return m, nil
-		}
-		return m.startRun()
-	}
-	switch f.field {
-	case fMode:
-		switch k.String() {
-		case "left", "h":
-			f.modeSel = (f.modeSel - 1 + len(f.modes)) % len(f.modes)
-		case "right", "l", " ":
-			f.modeSel = (f.modeSel + 1) % len(f.modes)
-		}
-		return m, nil
-	case fPresets:
-		switch k.String() {
-		case "left", "h":
-			f.presetSel = (f.presetSel - 1 + len(f.pb.Presets)) % len(f.pb.Presets)
-		case "right", "l", " ":
-			f.presetSel = (f.presetSel + 1) % len(f.pb.Presets)
-		}
-		return m, nil
-	}
-	f.comp = nil
-	var cmd tea.Cmd
-	f.inputs[f.field], cmd = f.inputs[f.field].Update(msg)
-	return m, cmd
-}
-
 func (m model) startRun() (tea.Model, tea.Cmd) {
 	f := m.form
 	rs, err := newRunState(m.root, m.logDir, f.target(m.invArg), f.mode(), m.width, m.height)
@@ -658,8 +479,10 @@ func (m model) viewMain() string {
 
 	var details, low string
 	if m.screen == screenForm && m.form != nil {
-		details = panel("Run "+m.form.pb.Path, m.formView(rightW-2), rightW, detailH, true)
-		low = panel("Playbook", m.detailsView(rightW-2, false), rightW, lowH, false)
+		// the form gets most of the height: the host list needs it
+		formH := clamp(bodyH-8, minPanelH, bodyH-minPanelH)
+		details = panel(m.formTitle(), m.formView(rightW-2, formH-2), rightW, formH, true)
+		low = panel("Playbook", m.detailsView(rightW-2, false), rightW, bodyH-formH, false)
 	} else {
 		details = panel("Details", m.detailsView(rightW-2, true), rightW, detailH, m.drag == dragDetailSplit)
 		low = panel("History", m.historyView(), rightW, lowH, m.drag == dragDetailSplit)
@@ -667,7 +490,7 @@ func (m model) viewMain() string {
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, lipgloss.JoinVertical(lipgloss.Left, details, low))
 	var foot string
 	if m.screen == screenForm {
-		foot = keys("↑↓", "field", "←→", "mode / preset", "tab", "complete limit", "enter", "start", "esc", "back")
+		foot = m.formKeys()
 	} else {
 		foot = keys("↑↓", "select", "enter", "run…", "r", "reload inventory", "drag borders < > { } =", "resize", "q", "quit")
 	}
@@ -773,137 +596,4 @@ func nonEmpty(items ...string) []string {
 		}
 	}
 	return out
-}
-
-func (m model) formView(w int) string {
-	f := m.form
-	var b strings.Builder
-	field := func(i int, label, value string) {
-		l := labelStyle.Render(" " + label)
-		if f.field == i {
-			l = lipgloss.NewStyle().Foreground(cFocus).Bold(true).Width(11).Render("▸" + label)
-		}
-		b.WriteString(l + value + "\n")
-	}
-	var modes []string
-	for i, md := range f.modes {
-		s := " " + md.String() + " "
-		if i == f.modeSel {
-			if f.field == fMode {
-				s = selStyle.Render(s)
-			} else {
-				s = accentStyle.Render(s)
-			}
-		} else {
-			s = dimStyle.Render(s)
-		}
-		modes = append(modes, s)
-	}
-	field(fMode, "mode", strings.Join(modes, ""))
-	b.WriteString(labelStyle.Render("") + dimStyle.Render(" "+modeLabels[f.mode()]) + "\n")
-	for _, it := range []struct {
-		i    int
-		name string
-	}{{fLimit, "limit"}, {fExtra, "-e"}, {fTags, "tags"}, {fSkip, "skip-tags"}} {
-		in := f.inputs[it.i]
-		in.Width = max(10, w-13)
-		v := in.View()
-		if it.i == fExtra && f.field != fExtra {
-			v = textStyle.Render(RedactExtraVars(in.Value()))
-			if in.Value() == "" {
-				v = dimStyle.Render(in.Placeholder)
-			}
-		}
-		field(it.i, it.name, v)
-		if it.i == fLimit {
-			b.WriteString(labelStyle.Render("") + m.limitPreview() + "\n")
-		}
-	}
-	if len(f.pb.Presets) > 0 {
-		p := f.pb.Presets[f.presetSel]
-		v := fmt.Sprintf("%d/%d  ", f.presetSel+1, len(f.pb.Presets))
-		line := cmdStyle.Render(p.Args) + dimStyle.Render(noteSuffix(p.Note))
-		if f.field == fPresets {
-			line += warnStyle.Render("  ←→ choose, enter fills the fields")
-		}
-		field(fPresets, "preset", dimStyle.Render(v)+line)
-	}
-	t := f.target(m.invArg)
-	b.WriteString("\n" + dimStyle.Render(" command:") + "\n")
-	var cmd string
-	switch f.mode() {
-	case ModeLint:
-		cmd = "ansible-lint " + shellJoin([]string{t.Playbook})
-	case ModeSyntax:
-		cmd = "ansible-playbook " + shellJoin(RedactArgs(t.PlaybookArgs("--syntax-check")))
-	case ModeApply:
-		cmd = "ansible-playbook " + shellJoin(RedactArgs(t.PlaybookArgs("--diff")))
-	default:
-		cmd = "ansible-playbook " + shellJoin(RedactArgs(t.PlaybookArgs("--check", "--diff")))
-		if f.mode() == ModeCheckApply {
-			cmd += "\nthen, after y: ansible-playbook " + shellJoin(RedactArgs(t.PlaybookArgs("--diff")))
-		}
-	}
-	for _, l := range strings.Split(cmd, "\n") {
-		for _, wl := range strings.Split(ansi.Wrap(l, max(10, w-3), " "), "\n") {
-			b.WriteString("  " + cmdStyle.Render(wl) + "\n")
-		}
-	}
-	if f.mode().Changes() {
-		b.WriteString("\n" + warnStyle.Render(" changes the hosts only after you press y"))
-	}
-	return b.String()
-}
-
-// limitPreview: the hosts the limit selects within the playbook's hosts, when the inventory resolves both.
-func (m model) limitPreview() string {
-	f := m.form
-	if !m.invReady {
-		return dimStyle.Render(" " + m.spin.View() + " reading the inventory…")
-	}
-	if m.invErr != nil {
-		return errStyle.Render(" inventory: " + m.invErr.Error())
-	}
-	if f.comp != nil && len(f.comp) > 1 {
-		return dimStyle.Render(fmt.Sprintf(" %d matches: %s", len(f.comp), strings.Join(f.comp[:min(8, len(f.comp))], " ")))
-	}
-	limit := strings.TrimSpace(f.inputs[fLimit].Value())
-	lim, ok := m.inv.Match(limit)
-	if !ok {
-		return dimStyle.Render(" pattern: the hosts stage shows what it selects")
-	}
-	sel := map[string]bool{}
-	resolved := true
-	for _, pl := range f.pb.Plays {
-		if strings.HasPrefix(pl.Hosts, "import ") || strings.Contains(pl.Hosts, "{{") {
-			resolved = false
-			continue
-		}
-		hs, ok := m.inv.Match(pl.Hosts)
-		if !ok {
-			resolved = false
-			continue
-		}
-		for _, h := range hs {
-			sel[h] = true
-		}
-	}
-	var hosts []string
-	for _, h := range lim {
-		if sel[h] || !resolved {
-			hosts = append(hosts, h)
-		}
-	}
-	sort.Strings(hosts)
-	if len(hosts) == 0 {
-		return errStyle.Render(" no host of the playbook matches this limit")
-	}
-	s := fmt.Sprintf(" %d hosts: %s", len(hosts), strings.Join(hosts[:min(12, len(hosts))], " "))
-	if len(hosts) > 12 {
-		s += " …"
-	}
-	if !resolved {
-		s += " (not all plays resolved)"
-	}
-	return dimStyle.Render(s)
 }

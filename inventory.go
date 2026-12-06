@@ -142,12 +142,12 @@ func parseInventory(out []byte) (Inventory, error) {
 	for h := range all {
 		inv.Hosts = append(inv.Hosts, h)
 	}
-	sort.Strings(inv.Hosts)
+	naturalSort(inv.Hosts)
 	return inv, nil
 }
 
 func uniqSorted(s []string) []string {
-	sort.Strings(s)
+	naturalSort(s)
 	out := s[:0]
 	for i, v := range s {
 		if i == 0 || v != s[i-1] {
@@ -155,28 +155,6 @@ func uniqSorted(s []string) []string {
 		}
 	}
 	return out
-}
-
-// Complete returns the names (groups first, then hosts) that start with the last part of a limit pattern
-// ("k3s,cm" completes "cm"); a leading ! or & of that part is kept.
-func (inv Inventory) Complete(limit string) (prefix string, names []string) {
-	i := strings.LastIndexAny(limit, ",:")
-	prefix, last := limit[:i+1], limit[i+1:]
-	op := ""
-	if strings.HasPrefix(last, "!") || strings.HasPrefix(last, "&") {
-		op, last = last[:1], last[1:]
-	}
-	for _, g := range append(inv.GroupNames(), "all") {
-		if strings.HasPrefix(g, last) {
-			names = append(names, op+g)
-		}
-	}
-	for _, h := range inv.Hosts {
-		if strings.HasPrefix(h, last) {
-			names = append(names, op+h)
-		}
-	}
-	return prefix, names
 }
 
 // Match counts the hosts a simple limit selects: names and groups joined by , or :, with !x (except) and &x (and).
@@ -233,7 +211,7 @@ func (inv Inventory) Match(limit string) (hosts []string, ok bool) {
 	for h := range set {
 		hosts = append(hosts, h)
 	}
-	sort.Strings(hosts)
+	naturalSort(hosts)
 	return hosts, true
 }
 
@@ -245,3 +223,36 @@ func contains(s []string, v string) bool {
 	}
 	return false
 }
+
+// naturalLess compares names with the numbers in them as numbers: node3 < node10.
+func naturalLess(a, b string) bool {
+	for a != "" && b != "" {
+		da, db := digitsPrefix(a), digitsPrefix(b)
+		if da != "" && db != "" {
+			na, nb := strings.TrimLeft(da, "0"), strings.TrimLeft(db, "0")
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			a, b = a[len(da):], b[len(db):]
+			continue
+		}
+		if a[0] != b[0] {
+			return a[0] < b[0]
+		}
+		a, b = a[1:], b[1:]
+	}
+	return len(a) < len(b)
+}
+
+func digitsPrefix(s string) string {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return s[:i]
+}
+
+func naturalSort(s []string) { sort.Slice(s, func(i, j int) bool { return naturalLess(s[i], s[j]) }) }

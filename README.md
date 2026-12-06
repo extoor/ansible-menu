@@ -18,8 +18,9 @@ nothing listens on the network.
   playbook and it shows up; other YAML (`requirements.yml`, vars files) is left out.
 - The comment block at the top of a playbook is shown as its description. Lines in it with an `ansible-playbook …`
   command become **presets**: their `-l`, `-e`, `-t`, `--skip-tags` and `--check` fill the run form.
-- The run form: mode, limit (`-l`, `tab` completes groups and hosts of the inventory, the hosts it selects are shown),
-  extra vars (`-e`), tags, skip tags, and the exact command.
+- The run form: mode (radio buttons), hosts (tick groups and hosts of the playbook in a list, or type a pattern; the
+  hosts the run touches are shown), extra vars (`-e`), tags, skip tags, presets. **`enter` never starts a run**: it
+  starts from the Start button, through a confirmation with the mode, the hosts and the commands, and only on `y`.
 - Modes:
 
   | Mode | Stages |
@@ -42,7 +43,7 @@ Archives for macOS and Linux (arm64, amd64) are attached to every
 [release](https://github.com/extoor/ansible-menu/releases), with `SHA256SUMS`:
 
 ```bash
-v=0.1.0; f=ansible-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
+v=0.2.0; f=ansible-menu_${v}_$(uname -s | tr A-Z a-z)_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz
 curl -fLO https://github.com/extoor/ansible-menu/releases/download/v$v/$f
 curl -fL https://github.com/extoor/ansible-menu/releases/download/v$v/SHA256SUMS | grep " $f\$" | shasum -a 256 -c
 tar -xzf $f ansible-menu && install -m 755 ansible-menu ~/bin/ansible-menu && rm ansible-menu $f
@@ -65,8 +66,11 @@ ansible-menu --list              # playbooks and their last run, no TUI
 ```
 
 Keys: `↑↓`/`jk` select • `enter` run form • `r` reload the inventory • `q` quit.
-In the form: `↑↓` field • `←→` mode / preset • `tab` complete the limit (again: next match) • `enter` start (on the
-preset line: fill the fields) • `esc` back.
+In the form: `↑↓`/`tab` field • `←→`/`space` change the mode or the preset • `enter` next field (on hosts: open the
+host list; on the preset: fill the fields; on Start: the confirmation) • `esc` back to the list.
+Confirmation: `y` start • `n`/`esc` back to the form.
+Host list: type to filter • `↑↓` move • `space` tick • `ctrl+a` all shown / none • `ctrl+x` clear • `enter` done •
+`esc` cancel. Nothing ticked means every host of the playbook.
 In a run: `y` apply / `n` cancel at the question • `ctrl+c` stop (twice: kill) • `enter` back to the form.
 Console: mouse wheel, `↑↓`, `pgup`/`pgdn`, `ctrl+u`/`ctrl+d`, `g`/`G` top / bottom, `f` follow on / off.
 Panels: drag a border with the mouse, or `<` `>` width, `{` `}` details height, `=` reset (kept in
