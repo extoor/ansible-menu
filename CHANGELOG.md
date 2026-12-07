@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`ansible-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.3.4 (2026-12-07)
+
+- CI: `ci.yml` (tests, vet, govulncheck) runs on pushes that touch code, modules or the workflow, not on docs-only
+  ones; the secrets scan, the binaries check and the VERSION / CHANGELOG check moved to `checks.yml`, which runs on
+  every push.
+
 ## 0.3.3 (2026-12-07)
 
 - README: screenshots of the list, the run form and a run waiting for `y` (`docs/screenshot-*.svg`), drawn from the
