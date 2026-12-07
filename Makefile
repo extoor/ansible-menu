@@ -12,7 +12,7 @@ export CGO_ENABLED := 0
 
 PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
 
-.PHONY: build dist install test vet tidy clean run
+.PHONY: build dist install test vet tidy clean run screenshots
 
 build: ## build for this machine -> bin/ansible-menu
 	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o bin/$(BIN) .
@@ -33,6 +33,9 @@ run: build
 
 test:
 	go test ./...
+
+screenshots: ## redraw docs/screenshot-*.svg (made-up data, a stub ansible-playbook)
+	ANSIBLE_MENU_SCREENSHOTS=1 go test -count=1 -run TestScreenshots .
 
 vet:
 	go vet ./...

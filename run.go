@@ -315,7 +315,7 @@ func (rs *runState) finishStage(err error) tea.Cmd {
 	if s.recap {
 		s.hosts = rs.recap.Hosts
 		hosts, changed, failed, unreach := Totals(s.hosts)
-		s.note = fmt.Sprintf("%d hosts, %d changed", hosts, changed)
+		s.note = fmt.Sprintf("%s, %d changed", plural(hosts, "host"), changed)
 		if failed+unreach > 0 {
 			s.note += fmt.Sprintf(", %d failed, %d unreachable", failed, unreach)
 		}

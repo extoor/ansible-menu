@@ -37,6 +37,18 @@
 - `ctrl+c` во время запуска шлёт SIGINT Ansible и его воркерам (он доделывает текущую задачу и печатает recap);
   второй `ctrl+c` их убивает.
 
+![ansible-menu: плейбуки, детали и история запусков](docs/screenshot-list.svg)
+
+Форма запуска, здесь с заполненным пресетом из шапки плейбука:
+
+![ansible-menu: форма запуска](docs/screenshot-form.svg)
+
+Запуск `check+apply`: проверка закончена, PLAY RECAP в панели этапов, применение ждёт `y`:
+
+![ansible-menu: запуск ждёт y](docs/screenshot-run.svg)
+
+На скриншотах выдуманные данные (`make screenshots` рисует их заново).
+
 ## Установка
 
 Архивы для macOS и Linux (arm64, amd64) прикреплены к каждому
@@ -118,6 +130,7 @@ git-корень текущей папки (если в нём есть `ansible
 make test        # go test ./... (интеграционный тест запускает настоящий плейбук на localhost, если есть Ansible)
 make build
 ANSIBLE_MENU_SHOW=1 go test -run TestViews -v   # напечатать экраны
+make screenshots # перерисовать docs/screenshot-*.svg
 ```
 
 Каждое изменение повышает [VERSION](VERSION) и добавляет запись в [CHANGELOG](CHANGELOG.md); тег `vX.Y.Z` собирает

@@ -37,6 +37,18 @@ nothing listens on the network.
 - `ctrl+c` during a run sends SIGINT to Ansible and its workers (it ends the current task and prints the recap); a
   second `ctrl+c` kills them.
 
+![ansible-menu: the playbooks, the details and the history of runs](docs/screenshot-list.svg)
+
+The run form, here with a preset from the playbook header filled in:
+
+![ansible-menu: the run form](docs/screenshot-form.svg)
+
+A `check+apply` run: the check is done, the PLAY RECAP is in the stages panel, the apply waits for `y`:
+
+![ansible-menu: a run waiting for y](docs/screenshot-run.svg)
+
+The screenshots use made-up data (`make screenshots` draws them again).
+
 ## Install
 
 Archives for macOS and Linux (arm64, amd64) are attached to every
@@ -118,6 +130,7 @@ The tool's log: `--log-level` / `$ANSIBLE_MENU_LOG_LEVEL` (`debug`, `info`, `war
 make test        # go test ./... (the integration test runs a real playbook on localhost if Ansible is installed)
 make build
 ANSIBLE_MENU_SHOW=1 go test -run TestViews -v   # print the screens
+make screenshots # redraw docs/screenshot-*.svg
 ```
 
 Every change bumps [VERSION](VERSION) and adds a [CHANGELOG](CHANGELOG.md) entry; a `vX.Y.Z` tag builds the release.

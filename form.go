@@ -705,7 +705,7 @@ func (m model) hostsPreview() string {
 	if len(hosts) == 0 {
 		return errStyle.Render("no host of the playbook matches")
 	}
-	s := fmt.Sprintf("%d hosts: %s", len(hosts), hostList(hosts, 10))
+	s := plural(len(hosts), "host") + ": " + hostList(hosts, 10)
 	if strings.TrimSpace(f.inputs[fLimit].Value()) == "" {
 		return warnStyle.Render("every host of the playbook, " + s)
 	}
@@ -731,7 +731,7 @@ func (m model) confirmView(w int) string {
 	case !m.invReady || m.invErr != nil || !ok:
 		row("hosts", textStyle.Render(dash(t.Limit))+dimStyle.Render("  (the hosts stage lists them)"))
 	case t.Limit == "":
-		row("hosts", warnStyle.Render(fmt.Sprintf("ALL %d hosts of the playbook: %s", len(hosts), hostList(hosts, 8))))
+		row("hosts", warnStyle.Render("ALL "+plural(len(hosts), "host")+" of the playbook: "+hostList(hosts, 8)))
 	default:
 		row("hosts", okStyle.Render(fmt.Sprintf("%d: %s", len(hosts), hostList(hosts, 8))))
 	}

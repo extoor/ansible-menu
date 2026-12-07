@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`ansible-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.3.3 (2026-12-07)
+
+- README: screenshots of the list, the run form and a run waiting for `y` (`docs/screenshot-*.svg`), drawn from the
+  real views with made-up data by `make screenshots` (a test; the run goes against a stub `ansible-playbook`).
+- Host counts say "1 host", not "1 hosts" (form, header, history, stages).
+
 ## 0.3.2 (2026-12-07)
 
 - CI: gitleaks runs as its container over the whole history instead of gitleaks-action, which failed on the first

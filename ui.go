@@ -430,7 +430,7 @@ func (m model) header() string {
 	}
 	inv := "inventory " + dash(m.invArg) + " (" + m.invSrc + ")"
 	if m.invReady && m.invErr == nil {
-		inv += fmt.Sprintf(" %d hosts, %d groups", len(m.inv.Hosts), len(m.inv.GroupNames()))
+		inv += " " + plural(len(m.inv.Hosts), "host") + ", " + plural(len(m.inv.GroupNames()), "group")
 	}
 	right := dimStyle.Render(st) + "  " + textStyle.Render(inv)
 	return fitHeader(left, right, m.width)
@@ -584,7 +584,7 @@ func (m model) hostCount(pattern string) string {
 	if !ok {
 		return ""
 	}
-	return dimStyle.Render(fmt.Sprintf("  (%d hosts)", len(hs)))
+	return dimStyle.Render("  (" + plural(len(hs), "host") + ")")
 }
 
 func (m model) historyView() string {
@@ -608,7 +608,7 @@ func (m model) historyView() string {
 		}
 		hosts := ""
 		if e.Hosts > 0 {
-			hosts = fmt.Sprintf("%d hosts %d changed", e.Hosts, e.Changed)
+			hosts = fmt.Sprintf("%s %d changed", plural(e.Hosts, "host"), e.Changed)
 			if e.Failed+e.Unreachable > 0 {
 				hosts += errStyle.Render(fmt.Sprintf(" %d failed %d unreachable", e.Failed, e.Unreachable))
 			}
