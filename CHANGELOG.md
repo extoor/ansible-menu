@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org): the number is in [VERSION](VERSION) and is compiled into the binary
 (`ansible-menu --version`, TUI header). Every change bumps it and adds an entry here.
 
+## 0.3.5 (2026-12-27)
+
+- Terminal libraries updated: bubbletea 1.3.11, bubbles 1.0.1, lipgloss 1.1.1, x/ansi 0.12.0, termenv 0.16.0. No
+  change in the interface (the screenshots differ only in the version and the dates).
+- CI: actions/setup-go and actions/setup-python 7.
+
 ## 0.3.4 (2026-12-07)
 
 - CI: `ci.yml` (tests, vet, govulncheck) runs on pushes that touch code, modules or the workflow, not on docs-only

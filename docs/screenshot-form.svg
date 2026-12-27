@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1057" height="606" viewBox="0 0 1057 606" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,&#39;DejaVu Sans Mono&#39;,monospace" font-size="13">
 <rect width="1057" height="606" rx="8" fill="#1a1b26"/>
-<text x="14.0" y="26.5" fill="#79a2f7" font-weight="bold" xml:space="preserve">▶ ansible-menu 0.3.3</text>
+<text x="14.0" y="26.5" fill="#79a2f7" font-weight="bold" xml:space="preserve">▶ ansible-menu 0.3.5</text>
 <text x="170.0" y="26.5" fill="#565f89" xml:space="preserve">  ~/src/infra  (--root)</text>
 <text x="599.0" y="26.5" fill="#c0caf5" xml:space="preserve">inventory inventory (found in the repo) 7 hosts, 5 groups</text>
 <path d="M21.80 39.50H21.80A3.90 3.90 0 0 0 17.90 43.40V48.00" fill="none" stroke="#3b4161" stroke-width="1"/>
@@ -142,7 +142,7 @@
 <path d="M17.90 99.00V116.00" fill="none" stroke="#3b4161" stroke-width="1"/>
 <text x="29.6" y="111.5" fill="#9ece69" xml:space="preserve">●</text>
 <text x="45.2" y="111.5" fill="#c0caf5" xml:space="preserve">playbooks/web.yml</text>
-<text x="185.6" y="111.5" fill="#565f89" xml:space="preserve">2026-12-05 14:00</text>
+<text x="185.6" y="111.5" fill="#565f89" xml:space="preserve">2026-12-25 14:00</text>
 <path d="M322.10 99.00V116.00" fill="none" stroke="#3b4161" stroke-width="1"/>
 <path d="M329.90 99.00V116.00" fill="none" stroke="#3b4161" stroke-width="1"/>
 <text x="341.6" y="111.5" fill="#c0caf5" xml:space="preserve">Upgrade the packages, one host at a time; reboot when the kernel changed.</text>

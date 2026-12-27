@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1057" height="606" viewBox="0 0 1057 606" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,&#39;DejaVu Sans Mono&#39;,monospace" font-size="13">
 <rect width="1057" height="606" rx="8" fill="#1a1b26"/>
-<text x="14.0" y="26.5" fill="#79a2f7" font-weight="bold" xml:space="preserve">▶ ansible-menu 0.3.3</text>
+<text x="14.0" y="26.5" fill="#79a2f7" font-weight="bold" xml:space="preserve">▶ ansible-menu 0.3.5</text>
 <text x="466.4" y="26.5" fill="#565f89" xml:space="preserve">log ~/src/infra/logs/ansible-menu/20261207T084512Z-upgrade-check+apply.log</text>
 <path d="M21.80 39.50H21.80A3.90 3.90 0 0 0 17.90 43.40V48.00" fill="none" stroke="#bb9af7" stroke-width="1"/>
 <path d="M21.80 39.50H29.60" fill="none" stroke="#bb9af7" stroke-width="1"/>
